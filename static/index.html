@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PII Redactor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f5f5;
+      color: #1a1a1a;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin-top: 0.4rem;
+      color: #666;
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06);
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 780px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #888;
+      margin-bottom: 0.5rem;
+    }
+
+    textarea {
+      width: 100%;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.95rem;
+      font-family: inherit;
+      line-height: 1.6;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.15s;
+      color: #1a1a1a;
+    }
+
+    textarea:focus {
+      border-color: #6366f1;
+    }
+
+    #input-text { min-height: 200px; }
+    #output-text {
+      min-height: 200px;
+      background: #fafafa;
+      color: #333;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      margin: 1rem 0;
+    }
+
+    .actions-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .progress-bar-wrap {
+      height: 4px;
+      background: #f0f0f0;
+      border-radius: 999px;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .progress-bar-wrap.visible {
+      opacity: 1;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: #6366f1;
+      border-radius: 999px;
+      transition: width 0.4s ease;
+    }
+
+    button {
+      padding: 0.55rem 1.4rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+
+    #redact-btn {
+      background: #6366f1;
+      color: #fff;
+    }
+
+    #redact-btn:hover { background: #4f46e5; }
+    #redact-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    #unredact-btn {
+      background: #f0fdf4;
+      color: #166534;
+      border: 1.5px solid #bbf7d0;
+    }
+
+    #unredact-btn:hover { background: #dcfce7; }
+
+    #clear-btn {
+      background: #f0f0f0;
+      color: #555;
+    }
+
+    #clear-btn:hover { background: #e4e4e4; }
+
+    .output-tools {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 0.5rem;
+    }
+
+    #copy-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.45rem;
+      width: 2.1rem;
+      height: 2.1rem;
+      background: #f0f0f0;
+      color: #555;
+      border-radius: 8px;
+    }
+
+    #copy-btn:hover { background: #e4e4e4; }
+    #copy-btn.copied { background: #dcfce7; color: #166534; }
+
+    #status {
+      font-size: 0.85rem;
+      color: #888;
+      min-width: 6rem;
+    }
+
+    .divider {
+      height: 1px;
+      background: #f0f0f0;
+      margin: 1.25rem 0;
+    }
+
+  .meta-section {
+    display: none;
+  }
+
+  .meta-section.visible {
+    display: block;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .chip {
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.82rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .chip-person {
+    background: #eef2ff;
+    color: #4338ca;
+  }
+
+  .chip-org {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  .chip span.arrow {
+    opacity: 0.5;
+    margin: 0 0.3rem;
+  }
+
+  .chip-suggestion {
+    background: #fff7ed;
+    color: #9a3412;
+    border: 1.5px dashed #fdba74;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.12s;
+  }
+
+  .chip-suggestion:hover {
+    background: #ffedd5;
+  }
+
+  .chip-suggestion.resolved {
+    opacity: 0.4;
+    cursor: default;
+    border-style: solid;
+    text-decoration: line-through;
+  }
+
+  /* Tooltip */
+  .suggestion-tooltip {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1e1e2e;
+    color: #fff;
+    border-radius: 8px;
+    padding: 0.4rem 0.5rem;
+    display: flex;
+    gap: 0.35rem;
+    white-space: nowrap;
+    z-index: 100;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  }
+
+  .suggestion-tooltip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: #1e1e2e;
+  }
+
+  .tooltip-btn {
+    padding: 0.2rem 0.55rem;
+    border-radius: 5px;
+    border: none;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.1s;
+  }
+
+  .tooltip-btn:hover { opacity: 0.85; }
+  .tooltip-btn-person  { background: #818cf8; color: #fff; }
+  .tooltip-btn-company { background: #fbbf24; color: #1a1a1a; }
+  .tooltip-btn-other   { background: #6b7280; color: #fff; }
+  .tooltip-btn-ignore  { background: transparent; color: #9ca3af; border: 1px solid #374151; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>PII Redactor</h1>
+  <p>Paste text below to remove personally identifiable information.</p>
+</header>
+
+<div class="card">
+  <label for="input-text">Input</label>
+  <textarea id="input-text" placeholder="Paste text here to redact — or paste an AI response here and click 'Unredact input' to restore names." spellcheck="false"></textarea>
+
+  <div class="actions">
+    <div class="actions-row">
+      <button id="redact-btn">Redact</button>
+      <button id="unredact-btn" style="display:none" title="Paste an AI response into Input and click to restore real names">Unredact input</button>
+      <button id="clear-btn">Clear</button>
+      <span id="status"></span>
+    </div>
+    <div class="progress-bar-wrap" id="progress-wrap">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <label for="output-text">Output</label>
+  <textarea id="output-text" placeholder="Redacted text will appear here…" spellcheck="false"></textarea>
+
+  <div class="output-tools">
+    <button id="copy-btn" type="button" title="Copy to clipboard" aria-label="Copy to clipboard">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+      </svg>
+    </button>
+  </div>
+
+  <div id="suggestions-section" class="meta-section">
+    <div class="divider"></div>
+    <label>Possible PII — click to classify</label>
+    <div id="suggestions-list" class="chips"></div>
+  </div>
+
+  <div id="person-map-section" class="meta-section">
+    <div class="divider"></div>
+    <label>Person aliases</label>
+    <div id="person-map" class="chips"></div>
+  </div>
+
+  <div id="org-section" class="meta-section">
+    <div class="divider"></div>
+    <label>Companies redacted</label>
+    <div id="org-list" class="chips"></div>
+  </div>
+</div>
+
+<script>
+  const inputEl = document.getElementById("input-text");
+  const outputEl = document.getElementById("output-text");
+  const redactBtn = document.getElementById("redact-btn");
+  const unredactBtn = document.getElementById("unredact-btn");
+  const clearBtn = document.getElementById("clear-btn");
+  const statusEl = document.getElementById("status");
+  const suggestionsSection = document.getElementById("suggestions-section");
+  const suggestionsListEl = document.getElementById("suggestions-list");
+  const personMapSection = document.getElementById("person-map-section");
+  const personMapEl = document.getElementById("person-map");
+  const orgSection = document.getElementById("org-section");
+  const orgListEl = document.getElementById("org-list");
+  const progressWrap = document.getElementById("progress-wrap");
+  const progressBar = document.getElementById("progress-bar");
+  const copyBtn = document.getElementById("copy-btn");
+
+  const copyIconMarkup = copyBtn.innerHTML;
+  const checkIconMarkup = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+  let copyResetTimer = null;
+
+  copyBtn.addEventListener("click", async () => {
+    const text = outputEl.value;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      outputEl.select();
+      document.execCommand("copy");
+    }
+    copyBtn.classList.add("copied");
+    copyBtn.innerHTML = checkIconMarkup;
+    clearTimeout(copyResetTimer);
+    copyResetTimer = setTimeout(() => {
+      copyBtn.classList.remove("copied");
+      copyBtn.innerHTML = copyIconMarkup;
+    }, 1500);
+  });
+
+  let progressTimer = null;
+  let reverseMap = {};
+  let personCount = 0;
+  let companyCount = 0;
+
+  function nextPersonLabel() {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const label = personCount < alphabet.length
+      ? `Person ${alphabet[personCount]}`
+      : `Person ${personCount + 1}`;
+    personCount++;
+    return label;
+  }
+
+  function nextCompanyLabel() {
+    companyCount++;
+    return `Company ${companyCount}`;
+  }
+
+  // Close any open tooltip when clicking outside
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".chip-suggestion")) {
+      document.querySelectorAll(".suggestion-tooltip").forEach(t => t.remove());
+    }
+  });
+
+  function renderSuggestionChip(suggestion) {
+    const chip = document.createElement("div");
+    chip.className = "chip chip-suggestion";
+    chip.dataset.text = suggestion.text;
+    chip.dataset.hint = suggestion.hint;
+    chip.textContent = suggestion.text;
+
+    chip.addEventListener("click", (e) => {
+      e.stopPropagation();
+
+      // Close other open tooltips
+      document.querySelectorAll(".suggestion-tooltip").forEach(t => t.remove());
+
+      if (chip.classList.contains("resolved")) return;
+
+      const tooltip = document.createElement("div");
+      tooltip.className = "suggestion-tooltip";
+
+      const actions = [
+        { label: "Person",  cls: "tooltip-btn-person",  type: "person"  },
+        { label: "Company", cls: "tooltip-btn-company", type: "company" },
+        { label: "Other",   cls: "tooltip-btn-other",   type: "other"   },
+        { label: "Ignore",  cls: "tooltip-btn-ignore",  type: "ignore"  },
+      ];
+
+      for (const action of actions) {
+        const btn = document.createElement("button");
+        btn.className = `tooltip-btn ${action.cls}`;
+        btn.textContent = action.label;
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          applyManualRedaction(chip.dataset.text, action.type, chip);
+          tooltip.remove();
+        });
+        tooltip.appendChild(btn);
+      }
+
+      chip.appendChild(tooltip);
+    });
+
+    return chip;
+  }
+
+  function applyManualRedaction(originalText, type, chip) {
+    chip.classList.add("resolved");
+
+    if (type === "ignore") return;
+
+    let replacement;
+    if (type === "person") {
+      const label = nextPersonLabel();
+      replacement = label;
+      reverseMap[label] = originalText;
+      addPersonChip(originalText, label);
+    } else if (type === "company") {
+      const label = nextCompanyLabel();
+      replacement = label;
+      reverseMap[label] = originalText;
+      addOrgChip(originalText, label);
+    } else {
+      replacement = "[redacted]";
+    }
+
+    // Replace all occurrences in the output (case-sensitive first, then insensitive for leftovers)
+    outputEl.value = outputEl.value.replace(
+      new RegExp(escapeRegex(originalText), "g"),
+      replacement
+    );
+  }
+
+  function addPersonChip(alias, label) {
+    personMapSection.classList.add("visible");
+    const existing = [...personMapEl.querySelectorAll(".chip")].find(
+      c => c.dataset.label === label
+    );
+    if (existing) {
+      existing.innerHTML = `<strong>${escapeHtml(label)}</strong><span class="arrow">—</span>${escapeHtml(alias)}`;
+    } else {
+      const chip = document.createElement("div");
+      chip.className = "chip chip-person";
+      chip.dataset.label = label;
+      chip.innerHTML = `<strong>${escapeHtml(label)}</strong><span class="arrow">—</span>${escapeHtml(alias)}`;
+      personMapEl.appendChild(chip);
+    }
+  }
+
+  function addOrgChip(name, label) {
+    orgSection.classList.add("visible");
+    const chip = document.createElement("div");
+    chip.className = "chip chip-org";
+    chip.innerHTML = `<strong>${escapeHtml(label)}</strong><span class="arrow">—</span>${escapeHtml(name)}`;
+    orgListEl.appendChild(chip);
+  }
+
+  function startProgress(withOrgs) {
+    progressBar.style.transition = "none";
+    progressBar.style.width = "0%";
+    progressWrap.classList.add("visible");
+
+    // Force reflow so the transition reset takes effect
+    progressBar.offsetWidth;
+    progressBar.style.transition = "width 0.4s ease";
+
+    // Fake progress: crawl to ~85% over expected duration, then stall
+    const duration = withOrgs ? 12000 : 4000;
+    const steps = 30;
+    let step = 0;
+
+    progressTimer = setInterval(() => {
+      step++;
+      // Ease towards 85%, slowing as we approach
+      const pct = 85 * (1 - Math.exp(-3.5 * step / steps));
+      progressBar.style.width = pct + "%";
+      if (step >= steps) clearInterval(progressTimer);
+    }, duration / steps);
+  }
+
+  function finishProgress() {
+    clearInterval(progressTimer);
+    progressBar.style.transition = "width 0.25s ease";
+    progressBar.style.width = "100%";
+    setTimeout(() => {
+      progressWrap.classList.remove("visible");
+      progressBar.style.transition = "none";
+      progressBar.style.width = "0%";
+    }, 400);
+  }
+
+  redactBtn.addEventListener("click", async () => {
+    const text = inputEl.value;
+    if (!text.trim()) return;
+
+    redactBtn.disabled = true;
+    statusEl.textContent = "Processing…";
+    outputEl.value = "";
+    personMapSection.classList.remove("visible");
+    orgSection.classList.remove("visible");
+    suggestionsSection.classList.remove("visible");
+    suggestionsListEl.innerHTML = "";
+    startProgress(true);
+
+    try {
+      const res = await fetch("/redact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, redact_companies: true }),
+      });
+
+      if (!res.ok) throw new Error(`Server error ${res.status}`);
+
+      const data = await res.json();
+      outputEl.value = data.redacted;
+
+      const entries = Object.entries(data.person_map);
+      if (entries.length > 0) {
+        // Group aliases by label: { "Person A": ["bob", "odenkirk", "bob odenkirk"] }
+        const grouped = {};
+        for (const [alias, label] of entries) {
+          if (!grouped[label]) grouped[label] = [];
+          grouped[label].push(alias);
+        }
+        personMapEl.innerHTML = Object.entries(grouped)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([label, aliases]) =>
+            `<div class="chip chip-person"><strong>${escapeHtml(label)}</strong><span class="arrow">—</span>${aliases.map(escapeHtml).join(", ")}</div>`
+          )
+          .join("");
+        personMapSection.classList.add("visible");
+      }
+
+      const orgEntries = Object.entries(data.org_map || {});
+      if (orgEntries.length > 0) {
+        const grouped = {};
+        for (const [name, label] of orgEntries) {
+          if (!grouped[label]) grouped[label] = [];
+          grouped[label].push(name);
+        }
+        orgListEl.innerHTML = Object.entries(grouped)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([label, names]) =>
+            `<div class="chip chip-org"><strong>${escapeHtml(label)}</strong><span class="arrow">—</span>${names.map(escapeHtml).join(", ")}</div>`
+          )
+          .join("");
+        orgSection.classList.add("visible");
+      }
+
+      // Reset alias counters to continue from where the auto-redaction left off
+      const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      const personLabels = new Set(Object.values(data.person_map));
+      personCount = personLabels.size;  // rough: each full-name adds one
+      // More precise: find highest letter index used
+      let maxPersonIdx = -1;
+      for (const label of personLabels) {
+        const m = label.match(/^Person ([A-Z])$/);
+        if (m) maxPersonIdx = Math.max(maxPersonIdx, alphabet.indexOf(m[1]));
+      }
+      if (maxPersonIdx >= 0) personCount = maxPersonIdx + 1;
+
+      companyCount = Object.keys(data.org_map || {}).length;
+
+      // Build reverse map: label → original value
+      reverseMap = {};
+
+      // Persons: pick the longest canonical (= full name) for each label
+      const personByLabel = {};
+      for (const [canonical, label] of Object.entries(data.person_map)) {
+        if (!personByLabel[label] || canonical.length > personByLabel[label].length) {
+          personByLabel[label] = canonical;
+        }
+      }
+      for (const [label, canonical] of Object.entries(personByLabel)) {
+        reverseMap[label] = canonical
+          .split(" ")
+          .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(" ");
+      }
+
+      // Companies: straight reverse
+      for (const [name, label] of Object.entries(data.org_map || {})) {
+        reverseMap[label] = name;
+      }
+
+      unredactBtn.style.display = Object.keys(reverseMap).length ? "" : "none";
+
+      // Render suggestions
+      const suggestions = data.suggestions || [];
+      if (suggestions.length > 0) {
+        suggestionsListEl.innerHTML = "";
+        for (const s of suggestions) {
+          suggestionsListEl.appendChild(renderSuggestionChip(s));
+        }
+        suggestionsSection.classList.add("visible");
+      }
+
+      statusEl.textContent = "Done";
+    } catch (err) {
+      statusEl.textContent = "Error — see console";
+      console.error(err);
+    } finally {
+      finishProgress();
+      redactBtn.disabled = false;
+    }
+  });
+
+  unredactBtn.addEventListener("click", () => {
+    let text = inputEl.value;
+    if (!text.trim()) return;
+    // Apply longest labels first to avoid "Person A" matching inside "Person AB" etc.
+    const entries = Object.entries(reverseMap).sort((a, b) => b[0].length - a[0].length);
+    for (const [label, original] of entries) {
+      text = text.replace(new RegExp(escapeRegex(label), "g"), original);
+    }
+    outputEl.value = text;
+    statusEl.textContent = "Unredacted";
+  });
+
+  clearBtn.addEventListener("click", () => {
+    inputEl.value = "";
+    outputEl.value = "";
+    statusEl.textContent = "";
+    personMapSection.classList.remove("visible");
+    orgSection.classList.remove("visible");
+    personMapEl.innerHTML = "";
+    orgListEl.innerHTML = "";
+    clearInterval(progressTimer);
+    progressWrap.classList.remove("visible");
+    progressBar.style.transition = "none";
+    progressBar.style.width = "0%";
+    unredactBtn.style.display = "none";
+    reverseMap = {};
+    personCount = 0;
+    companyCount = 0;
+    suggestionsSection.classList.remove("visible");
+    suggestionsListEl.innerHTML = "";
+  });
+
+  function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+</script>
+
+</body>
+</html>
