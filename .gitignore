@@ -13,7 +13,7 @@ env/
 .DS_Store
 *.DS_Store
 
-# Built app bundle and dist output
+# Built artefacts
 dist/
 
 # Editor / IDE

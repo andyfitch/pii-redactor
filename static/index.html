@@ -146,7 +146,13 @@
 
     #clear-btn:hover { background: #e4e4e4; }
 
-    .output-tools {
+  .output-notice {
+    font-size: 0.8rem;
+    color: #999;
+    margin-top: 0.5rem;
+  }
+
+  .output-tools {
       display: flex;
       justify-content: flex-end;
       margin-top: 0.5rem;
@@ -279,6 +285,46 @@
   .tooltip-btn-company { background: #fbbf24; color: #1a1a1a; }
   .tooltip-btn-other   { background: #6b7280; color: #fff; }
   .tooltip-btn-ignore  { background: transparent; color: #9ca3af; border: 1px solid #374151; }
+
+  /* Ask AI panel */
+  #ask-section {
+    display: none;
+  }
+
+  #ask-section.visible {
+    display: block;
+  }
+
+  #ask-input {
+    min-height: 80px;
+    resize: vertical;
+  }
+
+  #ask-btn {
+    background: #0ea5e9;
+    color: #fff;
+  }
+
+  #ask-btn:hover { background: #0284c7; }
+  #ask-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  #ask-status {
+    font-size: 0.85rem;
+    color: #888;
+  }
+
+  .ask-model-select {
+    font-size: 0.85rem;
+    padding: 0.3rem 0.6rem;
+    border: 1.5px solid #e0e0e0;
+    border-radius: 6px;
+    background: #fff;
+    color: #555;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .ask-model-select:focus { border-color: #0ea5e9; }
   </style>
 </head>
 <body>
@@ -309,6 +355,8 @@
   <label for="output-text">Output</label>
   <textarea id="output-text" placeholder="Redacted text will appear here…" spellcheck="false"></textarea>
 
+  <p class="output-notice">ML models can miss or misclassify entities. Review the output before sharing.</p>
+
   <div class="output-tools">
     <button id="copy-btn" type="button" title="Copy to clipboard" aria-label="Copy to clipboard">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -335,6 +383,24 @@
     <label>Companies redacted</label>
     <div id="org-list" class="chips"></div>
   </div>
+
+  <div id="ask-section">
+    <div class="divider"></div>
+    <label for="ask-input">Ask AI about the redacted text</label>
+    <textarea id="ask-input" placeholder="e.g. Summarise the key points, or ask a specific question…" spellcheck="false"></textarea>
+    <div class="actions" style="margin-top:0.75rem">
+      <div class="actions-row">
+        <button id="ask-btn">Ask AI</button>
+        <select id="ask-model" class="ask-model-select" title="OpenAI model">
+          <option value="gpt-4o-mini">gpt-4o-mini</option>
+          <option value="gpt-4o">gpt-4o</option>
+          <option value="gpt-4-turbo">gpt-4-turbo</option>
+          <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
+        </select>
+        <span id="ask-status"></span>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -353,7 +419,11 @@
   const progressWrap = document.getElementById("progress-wrap");
   const progressBar = document.getElementById("progress-bar");
   const copyBtn = document.getElementById("copy-btn");
-
+  const askSection = document.getElementById("ask-section");
+  const askInput = document.getElementById("ask-input");
+  const askBtn = document.getElementById("ask-btn");
+  const askModel = document.getElementById("ask-model");
+  const askStatus = document.getElementById("ask-status");
   const copyIconMarkup = copyBtn.innerHTML;
   const checkIconMarkup = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
   let copyResetTimer = null;
@@ -637,6 +707,7 @@
       }
 
       statusEl.textContent = "Done";
+      askSection.classList.add("visible");
     } catch (err) {
       statusEl.textContent = "Error — see console";
       console.error(err);
@@ -676,6 +747,47 @@
     companyCount = 0;
     suggestionsSection.classList.remove("visible");
     suggestionsListEl.innerHTML = "";
+    askSection.classList.remove("visible");
+    askInput.value = "";
+    askStatus.textContent = "";
+  });
+
+  askBtn.addEventListener("click", async () => {
+    const question = askInput.value.trim();
+    const redactedText = outputEl.value.trim();
+    if (!question || !redactedText) return;
+
+    askBtn.disabled = true;
+    askStatus.textContent = "Asking…";
+
+    try {
+      const res = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          redacted_text: redactedText,
+          question,
+          model: askModel.value,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        askStatus.textContent = data.error || `Error ${res.status}`;
+        return;
+      }
+
+      // Put the response in the input box so the user can Unredact it
+      inputEl.value = data.answer;
+      unredactBtn.style.display = Object.keys(reverseMap).length ? "" : "none";
+      askStatus.textContent = "Done — click 'Unredact input' to restore names";
+    } catch (err) {
+      askStatus.textContent = "Error — see console";
+      console.error(err);
+    } finally {
+      askBtn.disabled = false;
+    }
   });
 
   function escapeRegex(str) {

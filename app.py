@@ -1,6 +1,9 @@
 import os
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
+from dotenv import load_dotenv
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
+
 from flask import Flask, request, jsonify, send_from_directory
 from nopii import detector, merge_entities, redact_with_pseudonyms, redact_orgs, find_suggestions
 
@@ -62,8 +65,55 @@ def _open_browser(url):
     threading.Timer(1.5, lambda: webbrowser.open(url)).start()
 
 
+@app.route("/ask", methods=["POST"])
+def ask():
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return jsonify({"error": "OPENAI_API_KEY is not set. Add it to a .env file."}), 400
+
+    data = request.get_json()
+    redacted_text = data.get("redacted_text", "").strip()
+    question = data.get("question", "").strip()
+    model = data.get("model", "gpt-4o-mini")
+
+    if not redacted_text or not question:
+        return jsonify({"error": "Both redacted_text and question are required."}), 400
+
+    from openai import OpenAI
+    client = OpenAI(api_key=api_key)
+
+    system_prompt = (
+        "You are a helpful assistant. The user will provide you with a piece of text "
+        "that has had personally identifiable information (PII) redacted — names have been "
+        "replaced with aliases like 'Person A', 'Person B', companies with 'Company 1', etc. "
+        "Answer the user's question based on this redacted text. "
+        "Use the same aliases in your response so that the user can unredact them afterwards."
+    )
+
+    response = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"Text:\n{redacted_text}\n\nQuestion: {question}"},
+        ],
+    )
+
+    answer = response.choices[0].message.content
+    return jsonify({"answer": answer})
+
+
+def _find_free_port(start: int) -> int:
+    import socket
+    for port in range(start, start + 10):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", port)) != 0:
+                return port
+    raise OSError(f"No free port found in range {start}–{start + 9}")
+
+
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", "5000"))
+    requested = int(os.environ.get("PORT", "5000"))
+    port = _find_free_port(requested)
     url = f"http://127.0.0.1:{port}"
 
     # The bootstrap launcher sets NO_BROWSER=1 because it controls the browser
